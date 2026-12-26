@@ -2,149 +2,118 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ------------------------------------------------------------------ */
+/* Theme — warm paper, one clay accent. Values are RGB channels.       */
+/* ------------------------------------------------------------------ */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
+  --canvas: 250 249 245;
+  --sunken: 243 241 234;
+  --surface: 255 255 255;
+  --ink: 25 24 22;
+  --soft: 72 70 65;
+  --muted: 122 119 111;
+  --faint: 170 166 155;
+  --line: 230 227 217;
+  --line-strong: 212 208 195;
+  --accent: 196 98 64;
+  --accent-hover: 176 84 54;
+  --accent-ink: 255 255 255;
+  --ok: 74 122 86;
+  --warn: 160 108 34;
+  --err: 180 64 50;
+  --shadow: 40 32 20;
 }
 
-html,
-body,
-#root {
-  height: 100%;
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canvas: 33 32 30;
+    --sunken: 27 26 25;
+    --surface: 42 41 38;
+    --ink: 244 242 236;
+    --soft: 210 207 199;
+    --muted: 150 147 139;
+    --faint: 104 102 96;
+    --line: 58 56 52;
+    --line-strong: 78 76 71;
+    --accent: 214 122 90;
+    --accent-hover: 226 140 110;
+    --accent-ink: 30 22 18;
+    --ok: 132 178 140;
+    --warn: 216 170 96;
+    --err: 226 128 110;
+    --shadow: 0 0 0;
+  }
 }
 
-body {
-  font-family: "Inter", system-ui, sans-serif;
-  background-color: #070a12;
-  color: #ecedf0;
-  -webkit-font-smoothing: antialiased;
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-canvas font-sans text-[15px] leading-relaxed text-ink antialiased;
+    font-feature-settings: 'ss01', 'cv11';
+    text-rendering: optimizeLegibility;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  ::selection {
+    background: rgb(var(--accent) / 0.18);
+  }
+  /* One quiet, visible focus ring for keyboard users only. */
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent) / 0.55);
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: rgb(var(--faint));
+  }
 }
 
-/* One visible, on-brand focus ring for keyboard users; none for mouse clicks. */
-:focus-visible {
-  outline: 2px solid rgba(201, 182, 140, 0.7);
-  outline-offset: 2px;
-  border-radius: 6px;
-}
-
-::selection {
-  background: rgba(201, 182, 140, 0.28);
-  color: #ecedf0;
-}
-
-code,
-pre,
-.font-mono {
-  font-family: "JetBrains Mono", "Fira Code", monospace;
-}
-
-/* ------------------------------------------------------------------ */
-/* Restrained primitives — monochrome on charcoal, one champagne accent */
-/* ------------------------------------------------------------------ */
 @layer components {
-  /* A quiet panel: thin line, faint ground, soft depth. No frosted rainbow. */
-  .glass {
-    @apply rounded-xl border border-line bg-white/[0.02] shadow-card;
+  /* A sheet of paper: white, hairline edge, barely lifted. */
+  .card {
+    @apply rounded-2xl border border-line bg-surface shadow-card;
   }
-
-  .glass-hover {
-    @apply transition duration-300 hover:border-accent/30 hover:bg-white/[0.035];
+  .eyebrow {
+    @apply text-2xs font-medium uppercase tracking-[0.08em] text-muted;
   }
-
-  /* Gold-foil brand text — a narrow champagne sheen, not a rainbow. */
-  .text-gradient {
-    @apply bg-gold-foil bg-clip-text text-transparent;
-    background-size: 200% 200%;
-    animation: sheen 7s ease infinite;
-  }
-
-  /* Champagne hairline border via mask trick. */
-  .border-accent-hairline {
-    position: relative;
-  }
-  .border-accent-hairline::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    background: linear-gradient(120deg, #e6d9b0, #c9b68c, #a68f63);
-    -webkit-mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    pointer-events: none;
-    opacity: 0.35;
-  }
-
-  /* Faint sheen sweep for the progress bar. */
-  .shimmer-sheen {
-    position: relative;
-    overflow: hidden;
-  }
-  .shimmer-sheen::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      100deg,
-      transparent 20%,
-      rgba(230, 217, 176, 0.28) 50%,
-      transparent 80%
-    );
-    transform: translateX(-120%);
-    animation: shimmer 2s ease-in-out infinite;
+  /* Editorial heading: the serif carries the voice of the product. */
+  .display {
+    @apply font-serif font-normal tracking-[-0.015em] text-ink;
   }
 }
 
-/* Custom scrollbar — dim gold thread. */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(201, 182, 140, 0.22);
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(201, 182, 140, 0.4);
+/* Scrollbars that recede. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--line-strong)) transparent;
 }
 
-/* React Flow: blend the canvas into the dark theme. */
+/* React Flow, re-dressed for paper. */
 .react-flow__attribution {
   display: none;
 }
+.react-flow__controls {
+  box-shadow: none !important;
+  border: 1px solid rgb(var(--line));
+  border-radius: 10px;
+  overflow: hidden;
+}
 .react-flow__controls button {
-  background: #141a28 !important;
-  border-color: #2a2e36 !important;
-  color: #a2a7b0 !important;
+  background: rgb(var(--surface)) !important;
+  border-bottom: 1px solid rgb(var(--line)) !important;
+  fill: rgb(var(--muted)) !important;
+  color: rgb(var(--muted)) !important;
 }
 .react-flow__controls button:hover {
-  background: #1c2333 !important;
-  color: #ecedf0 !important;
-}
-
-@keyframes sheen {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
-}
-@keyframes shimmer {
-  0% {
-    transform: translateX(-120%);
-  }
-  100% {
-    transform: translateX(220%);
-  }
+  background: rgb(var(--sunken)) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -153,5 +122,6 @@ pre,
   *::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
   }
 }

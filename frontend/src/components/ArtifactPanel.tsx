@@ -67,23 +67,25 @@ export default function ArtifactPanel({ runId, type, available, version, runActi
 
   if (!available) {
     return (
-      <EmptyState icon={Hourglass} title={`No ${type === 'prd' ? 'PRD' : type} yet`}>
-        {runActive
-          ? `This appears as soon as ${PRODUCER[type]} finishes.`
-          : `${PRODUCER[type].replace(/^the /, '').replace(/^\w/, (c) => c.toUpperCase())} did not produce this in this run.`}
-      </EmptyState>
+      <div className="card">
+        <EmptyState icon={Hourglass} title={`No ${type === 'prd' ? 'PRD' : type} yet`}>
+          {runActive
+            ? `This appears as soon as ${PRODUCER[type]} finishes.`
+            : `${PRODUCER[type].replace(/^the /, '').replace(/^\w/, (c) => c.toUpperCase())} didn’t produce this in this build.`}
+        </EmptyState>
+      </div>
     )
   }
 
   if (error && !data) {
     return (
-      <div className="p-4">
+      <div>
         <Alert
           tone="err"
-          title="Could not load this artifact"
+          title="Couldn’t load this artifact"
           action={
             <Button size="sm" icon={RefreshCw} onClick={() => setNonce((n) => n + 1)}>
-              retry
+              Try again
             </Button>
           }
         >
@@ -93,12 +95,12 @@ export default function ArtifactPanel({ runId, type, available, version, runActi
     )
   }
 
-  if (!data || data.type !== type) return <Spinner className="h-64" label={`Loading ${type}`} />
+  if (!data || data.type !== type) return <Spinner className="card h-72" label={`Loading ${type}`} />
 
   return (
     <div className="relative">
       {loading && (
-        <div className="absolute right-0 top-0" aria-hidden>
+        <div className="absolute right-4 top-4 z-10" aria-hidden>
           <Spinner className="h-5 w-5" label="Refreshing" />
         </div>
       )}

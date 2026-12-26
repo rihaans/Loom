@@ -17,7 +17,7 @@ export default function App() {
     <AppShell>
       {/* Navigating away from a broken page clears the error. */}
       <ErrorBoundary resetKey={pathname}>
-        <Suspense fallback={<Spinner className="h-64" />}>
+        <Suspense fallback={<Spinner className="h-[60vh]" />}>
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/build/:runId" element={<Build />} />

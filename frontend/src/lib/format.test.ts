@@ -4,11 +4,11 @@ import { formatCost, formatDuration, formatTokens, relativeTime, statusMeta, tes
 
 describe('formatCost — unmeasured must never read as measured', () => {
   it('never shows an unpriced model as $0.00', () => {
-    expect(formatCost(0, 'unknown')).toBe('unpriced')
-    expect(formatCost(3.2, 'unknown')).toBe('unpriced')
+    expect(formatCost(0, 'unknown')).toBe('Unpriced')
+    expect(formatCost(3.2, 'unknown')).toBe('Unpriced')
   })
   it('says free for local models', () => {
-    expect(formatCost(0, 'free')).toBe('free')
+    expect(formatCost(0, 'free')).toBe('Free')
   })
   it('formats priced figures', () => {
     expect(formatCost(0, 'priced')).toBe('$0.00')
@@ -19,7 +19,7 @@ describe('formatCost — unmeasured must never read as measured', () => {
 
 describe('testsMeta — stubbed results are not a pass', () => {
   it('labels stubbed reports as not run', () => {
-    expect(testsMeta(false).label).toBe('not run')
+    expect(testsMeta(false).label).toBe('Not run')
     expect(testsMeta(false).tone).toBe('warn')
   })
   it('distinguishes "no report" from "not run"', () => {

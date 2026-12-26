@@ -28,21 +28,21 @@ export default class ErrorBoundary extends Component<{ children: ReactNode; rese
   render() {
     if (!this.state.error) return this.props.children
     return (
-      <div className="glass mx-auto max-w-lg">
+      <div className="card mx-auto my-10 max-w-lg">
         <EmptyState
-          title="Something broke while rendering this view"
+          title="Something went wrong"
           action={
             <div className="flex gap-2">
               <Button icon={RefreshCw} onClick={() => this.setState({ error: null })}>
-                try again
+                Try again
               </Button>
               <Button variant="ghost" onClick={() => window.location.reload()}>
-                reload page
+                Reload page
               </Button>
             </div>
           }
         >
-          <code className="font-mono text-xs text-err">{this.state.error.message}</code>
+          <code className="font-mono text-xs text-muted">{this.state.error.message}</code>
         </EmptyState>
       </div>
     )

@@ -5,8 +5,8 @@ import type { CostStatus, RunState } from './types'
  * would look like "free" when it really means "we don't know".
  */
 export function formatCost(usd: number, status: CostStatus): string {
-  if (status === 'free') return 'free'
-  if (status === 'unknown') return 'unpriced'
+  if (status === 'free') return 'Free'
+  if (status === 'unknown') return 'Unpriced'
   if (usd === 0) return '$0.00'
   if (usd < 0.01) return '<$0.01'
   return `$${usd.toFixed(2)}`
@@ -72,13 +72,22 @@ export function elapsedSeconds(startIso: string, endIso: string | null, now = Da
 
 export type Tone = 'ok' | 'err' | 'warn' | 'accent' | 'muted'
 
+/** Literal class names: Tailwind cannot see classes assembled at runtime. */
+export const TONE_TEXT: Record<Tone, string> = {
+  ok: 'text-ok',
+  err: 'text-err',
+  warn: 'text-warn',
+  accent: 'text-accent',
+  muted: 'text-muted',
+}
+
 export const STATUS_META: Record<RunState, { label: string; tone: Tone; active: boolean }> = {
-  pending: { label: 'queued', tone: 'accent', active: true },
-  running: { label: 'running', tone: 'accent', active: true },
-  completed: { label: 'completed', tone: 'ok', active: false },
-  failed: { label: 'failed', tone: 'err', active: false },
-  cancelled: { label: 'cancelled', tone: 'muted', active: false },
-  interrupted: { label: 'interrupted', tone: 'warn', active: false },
+  pending: { label: 'Queued', tone: 'accent', active: true },
+  running: { label: 'Running', tone: 'accent', active: true },
+  completed: { label: 'Completed', tone: 'ok', active: false },
+  failed: { label: 'Failed', tone: 'err', active: false },
+  cancelled: { label: 'Stopped', tone: 'muted', active: false },
+  interrupted: { label: 'Interrupted', tone: 'warn', active: false },
 }
 
 export function statusMeta(status: string) {
@@ -92,10 +101,10 @@ export function isActive(status: string): boolean {
 /** What the test figure means — never let "no evidence" read as "passed". */
 export function testsMeta(verified: boolean | null): { label: string; tone: Tone; hint: string } {
   if (verified === true)
-    return { label: 'executed', tone: 'ok', hint: 'Tests ran in a sandbox against the generated code.' }
+    return { label: 'Executed', tone: 'ok', hint: 'Tests ran in a sandbox against the generated code.' }
   if (verified === false)
     return {
-      label: 'not run',
+      label: 'Not run',
       tone: 'warn',
       hint: 'No sandbox was available, so no tests were executed. Results carry no evidence.',
     }

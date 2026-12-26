@@ -1,6 +1,6 @@
 /**
- * Shared primitives. Monochrome on charcoal, one champagne accent, and the
- * muted sage / amber / rose status tones — same vocabulary as the terminal.
+ * Shared primitives. Warm paper, hairline edges, one clay accent; status is
+ * carried by muted green / amber / red tints, never by loud fills.
  */
 import {
   forwardRef,
@@ -14,15 +14,16 @@ import {
   type ReactNode,
 } from 'react'
 import { AlertTriangle, Check, Copy, Info, Loader2, OctagonAlert, type LucideIcon } from 'lucide-react'
+import { buttonClass, type Variant } from '../../lib/button'
 import { cx } from '../../lib/cx'
-import { statusMeta, type Tone } from '../../lib/format'
+import { TONE_TEXT, statusMeta, type Tone } from '../../lib/format'
 
-const TONE: Record<Tone, string> = {
-  ok: 'border-ok/30 bg-ok/10 text-ok',
-  err: 'border-err/30 bg-err/10 text-err',
-  warn: 'border-warn/30 bg-warn/10 text-warn',
-  accent: 'border-accent/30 bg-accent/10 text-accent',
-  muted: 'border-line bg-white/[0.03] text-soft',
+const TINT: Record<Tone, string> = {
+  ok: 'bg-ok/10 text-ok',
+  err: 'bg-err/10 text-err',
+  warn: 'bg-warn/10 text-warn',
+  accent: 'bg-accent/10 text-accent',
+  muted: 'bg-sunken text-muted',
 }
 
 const DOT: Record<Tone, string> = {
@@ -30,7 +31,7 @@ const DOT: Record<Tone, string> = {
   err: 'bg-err',
   warn: 'bg-warn',
   accent: 'bg-accent',
-  muted: 'bg-muted',
+  muted: 'bg-faint',
 }
 
 // ---------------------------------------------------------------------------
@@ -52,8 +53,8 @@ export function Badge({
     <span
       title={title}
       className={cx(
-        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono text-xs',
-        TONE[tone],
+        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium',
+        TINT[tone],
         className,
       )}
     >
@@ -62,16 +63,27 @@ export function Badge({
   )
 }
 
+/** A status as a dot alone — for dense lists like the sidebar. */
+export function StatusDot({ status, size = 'md' }: { status: string; size?: 'sm' | 'md' }) {
+  const meta = statusMeta(status)
+  return (
+    <span
+      aria-hidden
+      className={cx(
+        'inline-block shrink-0 rounded-full',
+        size === 'sm' ? 'h-1.5 w-1.5' : 'h-2 w-2',
+        DOT[meta.tone],
+        meta.active && 'animate-breathe',
+      )}
+    />
+  )
+}
+
 export function StatusBadge({ status }: { status: string }) {
   const meta = statusMeta(status)
   return (
     <Badge tone={meta.tone}>
-      <span className="relative flex h-1.5 w-1.5">
-        {meta.active && (
-          <span className={cx('absolute inline-flex h-full w-full animate-ping rounded-full opacity-60', DOT[meta.tone])} />
-        )}
-        <span className={cx('relative inline-flex h-1.5 w-1.5 rounded-full', DOT[meta.tone])} />
-      </span>
+      <StatusDot status={status} size="sm" />
       {meta.label}
     </Badge>
   )
@@ -80,16 +92,6 @@ export function StatusBadge({ status }: { status: string }) {
 // ---------------------------------------------------------------------------
 // Buttons
 // ---------------------------------------------------------------------------
-
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
-
-const VARIANT: Record<Variant, string> = {
-  primary:
-    'bg-gold-foil font-semibold text-surface-950 shadow-glow hover:brightness-105 active:brightness-95',
-  secondary: 'border border-line bg-white/[0.02] text-soft hover:border-accent/30 hover:text-ink',
-  ghost: 'text-soft hover:bg-white/5 hover:text-ink',
-  danger: 'border border-err/30 bg-err/10 text-err hover:bg-err/15',
-}
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant
@@ -103,21 +105,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   ref,
 ) {
   return (
-    <button
-      ref={ref}
-      disabled={disabled || loading}
-      className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-lg font-mono transition disabled:cursor-not-allowed disabled:opacity-45',
-        size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm',
-        VARIANT[variant],
-        className,
-      )}
-      {...rest}
-    >
+    <button ref={ref} disabled={disabled || loading} className={cx(buttonClass(variant, size), className)} {...rest}>
       {loading ? (
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
       ) : (
-        Icon && <Icon className={size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4'} aria-hidden />
+        Icon && <Icon className={size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4'} strokeWidth={1.75} aria-hidden />
       )}
       {children}
     </button>
@@ -141,16 +133,23 @@ export function CopyButton({ text, label = 'Copy', className }: { text: string; 
   }, [text])
 
   return (
-    <Button
-      size="sm"
-      variant="ghost"
-      icon={copied ? Check : Copy}
+    <button
+      type="button"
       onClick={copy}
       aria-label={copied ? 'Copied' : label}
-      className={className}
+      title={copied ? 'Copied' : label}
+      className={cx(
+        'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted transition-colors hover:bg-sunken hover:text-ink',
+        className,
+      )}
     >
-      <span aria-live="polite">{copied ? 'copied' : label.toLowerCase()}</span>
-    </Button>
+      {copied ? (
+        <Check className="h-3.5 w-3.5 text-ok" aria-hidden />
+      ) : (
+        <Copy className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
+      )}
+      <span aria-live="polite">{copied ? 'Copied' : label}</span>
+    </button>
   )
 }
 
@@ -172,17 +171,29 @@ export function Card({
   bodyClassName?: string
 }) {
   return (
-    <section className={cx('glass', className)}>
+    <section className={cx('card', className)}>
       {(title || action) && (
-        <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-          {title && (
-            <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-muted">{title}</h2>
-          )}
+        <header className="flex items-center justify-between gap-3 px-5 pt-4">
+          {title && <h2 className="text-sm font-medium text-ink">{title}</h2>}
           {action}
         </header>
       )}
-      <div className={cx('p-4', bodyClassName)}>{children}</div>
+      <div className={cx('px-5 pb-5', title || action ? 'pt-3' : 'pt-5', bodyClassName)}>{children}</div>
     </section>
+  )
+}
+
+/** A row of figures on one sheet, split by hairlines. */
+export function Figures({ children, cols = 5 }: { children: ReactNode; cols?: 4 | 5 }) {
+  return (
+    <dl
+      className={cx(
+        'card grid grid-cols-2 overflow-hidden [&>*]:border-line [&>*]:border-b sm:[&>*]:border-b-0 sm:[&>*:not(:first-child)]:border-l',
+        cols === 5 ? 'sm:grid-cols-3 lg:grid-cols-5' : 'sm:grid-cols-4',
+      )}
+    >
+      {children}
+    </dl>
   )
 }
 
@@ -191,22 +202,23 @@ export function Stat({
   value,
   hint,
   tone,
-  icon: Icon,
+  children,
+  className,
 }: {
   label: string
-  value: ReactNode
+  value?: ReactNode
   hint?: string
   tone?: Tone
-  icon?: LucideIcon
+  children?: ReactNode
+  className?: string
 }) {
-  const color = tone ? TONE[tone].split(' ').find((c) => c.startsWith('text-')) : 'text-ink'
   return (
-    <div className="glass px-4 py-3" title={hint}>
-      <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-muted">
-        {Icon && <Icon className="h-3.5 w-3.5 text-accent" aria-hidden />}
-        {label}
-      </div>
-      <div className={cx('mt-1 truncate font-mono text-lg tabular-nums', color)}>{value}</div>
+    <div className={cx('min-w-0 px-5 py-4', className)} title={hint}>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className={cx('mt-1 truncate text-lg font-medium tabular-nums', tone ? TONE_TEXT[tone] : 'text-ink')}>
+        {value}
+      </dd>
+      {children}
     </div>
   )
 }
@@ -217,15 +229,15 @@ export function Stat({
 
 export function Spinner({ label = 'Loading', className }: { label?: string; className?: string }) {
   return (
-    <div role="status" className={cx('flex items-center justify-center gap-2 text-muted', className)}>
-      <Loader2 className="h-5 w-5 animate-spin text-accent" aria-hidden />
+    <div role="status" className={cx('flex items-center justify-center', className)}>
+      <Loader2 className="h-5 w-5 animate-spin text-faint" aria-hidden />
       <span className="sr-only">{label}</span>
     </div>
   )
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden className={cx('animate-pulse rounded-md bg-white/[0.05]', className)} />
+  return <div aria-hidden className={cx('animate-pulse rounded-lg bg-sunken', className)} />
 }
 
 const ALERT_ICON: Record<Tone, LucideIcon> = {
@@ -234,6 +246,14 @@ const ALERT_ICON: Record<Tone, LucideIcon> = {
   warn: AlertTriangle,
   accent: Info,
   muted: Info,
+}
+
+const ALERT: Record<Tone, string> = {
+  ok: 'border-ok/20 bg-ok/[0.06]',
+  err: 'border-err/20 bg-err/[0.06]',
+  warn: 'border-warn/25 bg-warn/[0.07]',
+  accent: 'border-accent/20 bg-accent/[0.05]',
+  muted: 'border-line bg-sunken/70',
 }
 
 export function Alert({
@@ -251,11 +271,11 @@ export function Alert({
   return (
     <div
       role={tone === 'err' ? 'alert' : 'status'}
-      className={cx('flex items-start gap-3 rounded-xl border px-4 py-3 text-sm', TONE[tone])}
+      className={cx('flex items-start gap-3 rounded-xl border px-4 py-3 text-sm', ALERT[tone])}
     >
-      <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+      <Icon className={cx('mt-0.5 h-4 w-4 shrink-0', TONE_TEXT[tone])} strokeWidth={1.75} aria-hidden />
       <div className="min-w-0 flex-1">
-        {title && <div className="font-mono font-semibold">{title}</div>}
+        {title && <div className="font-medium text-ink">{title}</div>}
         {children && <div className={cx('break-words text-soft', Boolean(title) && 'mt-0.5')}>{children}</div>}
       </div>
       {action && <div className="shrink-0">{action}</div>}
@@ -277,20 +297,20 @@ export function EmptyState({
   className?: string
 }) {
   return (
-    <div className={cx('flex flex-col items-center justify-center px-6 py-14 text-center', className)}>
-      <div className="mb-4 grid h-11 w-11 place-items-center rounded-xl border border-line bg-white/[0.02]">
-        <Icon className="h-5 w-5 text-accent" aria-hidden />
+    <div className={cx('flex flex-col items-center justify-center px-6 py-16 text-center', className)}>
+      <div className="mb-4 grid h-10 w-10 place-items-center rounded-full bg-sunken">
+        <Icon className="h-[18px] w-[18px] text-muted" strokeWidth={1.75} aria-hidden />
       </div>
-      <h3 className="font-mono text-sm font-semibold text-ink">{title}</h3>
-      {children && <p className="mt-1.5 max-w-sm text-sm text-soft">{children}</p>}
-      {action && <div className="mt-5">{action}</div>}
+      <h3 className="display text-xl">{title}</h3>
+      {children && <p className="mt-1.5 max-w-sm text-sm text-muted">{children}</p>}
+      {action && <div className="mt-6">{action}</div>}
     </div>
   )
 }
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded border border-line bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-soft">
+    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-line bg-surface px-1 font-sans text-2xs text-muted">
       {children}
     </kbd>
   )
@@ -337,11 +357,7 @@ export function Tabs<T extends string>({
   }
 
   return (
-    <div
-      role="tablist"
-      aria-label={label}
-      className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-white/[0.02] p-1"
-    >
+    <div role="tablist" aria-label={label} className="flex gap-6 overflow-x-auto border-b border-line">
       {items.map((item) => {
         const selected = item.id === value
         return (
@@ -358,15 +374,15 @@ export function Tabs<T extends string>({
             onClick={() => onChange(item.id)}
             onKeyDown={onKeyDown}
             className={cx(
-              'relative shrink-0 rounded-lg px-3.5 py-1.5 font-mono text-sm transition',
+              '-mb-px relative shrink-0 border-b-2 pb-3 pt-1 text-sm transition-colors',
               selected
-                ? 'bg-gold-foil font-semibold text-surface-950 shadow-glow'
-                : 'text-soft hover:bg-white/5 hover:text-ink disabled:cursor-not-allowed disabled:text-faint disabled:hover:bg-transparent',
+                ? 'border-ink font-medium text-ink'
+                : 'border-transparent text-muted hover:text-ink disabled:cursor-not-allowed disabled:text-faint',
             )}
           >
             {item.label}
             {item.dot && !selected && (
-              <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />
+              <span className="absolute -right-2 top-1 h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />
             )}
           </button>
         )

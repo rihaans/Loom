@@ -58,25 +58,30 @@ export default function FileBrowser({ files, emptyLabel }: { files: BrowsableFil
   const file = sorted.find((f) => f.path === selected) ?? null
   const lines = useMemo(() => (file ? file.content.replace(/\n$/, '').split('\n') : []), [file])
 
-  if (sorted.length === 0) return <EmptyState icon={FileCode2} title={emptyLabel} />
+  if (sorted.length === 0)
+    return (
+      <div className="card">
+        <EmptyState icon={FileCode2} title={emptyLabel} />
+      </div>
+    )
 
   return (
-    <div className="grid min-h-[460px] overflow-hidden rounded-xl border border-line md:grid-cols-[240px_1fr]">
+    <div className="card grid min-h-[480px] overflow-hidden md:grid-cols-[232px_1fr]">
       {/* File list */}
-      <div className="flex max-h-[260px] flex-col border-b border-line bg-surface-950/40 md:max-h-[640px] md:border-b-0 md:border-r">
+      <div className="flex max-h-[260px] flex-col border-b border-line bg-sunken/50 md:max-h-[640px] md:border-b-0 md:border-r">
         {sorted.length > 6 && (
-          <label className="flex items-center gap-2 border-b border-line px-3 py-2">
-            <Search className="h-3.5 w-3.5 text-muted" aria-hidden />
+          <label className="m-2 flex items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5">
+            <Search className="h-3.5 w-3.5 text-faint" strokeWidth={1.75} aria-hidden />
             <span className="sr-only">Filter files</span>
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={`filter ${sorted.length} files`}
-              className="w-full bg-transparent font-mono text-xs text-ink placeholder-muted outline-none"
+              className="w-full bg-transparent text-[13px] text-ink outline-none"
             />
           </label>
         )}
-        <ul className="flex-1 overflow-y-auto py-1" aria-label="Files">
+        <ul className="flex-1 overflow-y-auto px-2 py-2" aria-label="Files">
           {visible.map((f) => {
             const [dir, name] = splitPath(f.path)
             const active = f.path === selected
@@ -88,42 +93,42 @@ export default function FileBrowser({ files, emptyLabel }: { files: BrowsableFil
                   aria-current={active || undefined}
                   title={f.path}
                   className={cx(
-                    'flex w-full items-baseline gap-0 truncate px-3 py-1.5 text-left font-mono text-xs transition',
-                    active ? 'bg-accent/10 text-ink' : 'text-soft hover:bg-white/[0.04] hover:text-ink',
+                    'flex w-full items-baseline truncate rounded-md px-2.5 py-1.5 text-left font-mono text-xs transition-colors',
+                    active ? 'bg-surface text-ink shadow-card' : 'text-soft hover:bg-ink/[0.04] hover:text-ink',
                   )}
                 >
                   <span className="truncate text-muted">{dir}</span>
-                  <span className={cx('shrink-0', active && 'text-accent')}>{name}</span>
+                  <span className={cx('shrink-0', active && 'font-medium')}>{name}</span>
                 </button>
               </li>
             )
           })}
-          {visible.length === 0 && <li className="px-3 py-2 font-mono text-xs text-muted">no matches</li>}
+          {visible.length === 0 && <li className="px-2.5 py-2 text-xs text-muted">No matches</li>}
         </ul>
       </div>
 
       {/* Viewer */}
       {file && (
         <div className="flex min-w-0 flex-col">
-          <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2">
+          <div className="flex items-center justify-between gap-3 border-b border-line py-1.5 pl-4 pr-2">
             <div className="min-w-0 truncate font-mono text-xs">
-              <span className="text-ink">{file.path}</span>
-              <span className="ml-2 text-muted">
+              <span className="font-mono text-ink">{file.path}</span>
+              <span className="ml-2.5 font-sans text-muted">
                 {languageOf(file)} · {lines.length} lines
                 {file.group ? ` · ${file.group}` : ''}
               </span>
             </div>
             <CopyButton text={file.content} />
           </div>
-          <div className="max-h-[600px] flex-1 overflow-auto bg-surface-950/60">
-            <pre className="min-w-max py-3 font-mono text-[12.5px] leading-[1.6]">
+          <div className="max-h-[600px] flex-1 overflow-auto">
+            <pre className="min-w-max py-3 font-mono text-[12.5px] leading-[1.7]">
               <code>
                 {lines.map((line, i) => (
-                  <div key={i} className="flex hover:bg-white/[0.02]">
-                    <span className="sticky left-0 w-12 shrink-0 select-none bg-surface-950/90 pr-4 text-right text-faint">
+                  <div key={i} className="flex hover:bg-sunken/60">
+                    <span className="sticky left-0 w-12 shrink-0 select-none bg-surface pr-4 text-right text-faint">
                       {i + 1}
                     </span>
-                    <span className="pr-6 text-soft">{line || ' '}</span>
+                    <span className="pr-6 text-ink/85">{line || ' '}</span>
                   </div>
                 ))}
               </code>

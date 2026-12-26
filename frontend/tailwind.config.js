@@ -1,72 +1,60 @@
 /** @type {import('tailwindcss').Config} */
+
+// Every colour is a CSS variable holding RGB channels (see src/index.css), so
+// the light and dark themes share one set of class names and Tailwind's
+// opacity modifiers (`bg-accent/10`) keep working.
+const token = (name) => `rgb(var(--${name}) / <alpha-value>)`
+
 export default {
-  content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
-  darkMode: "class",
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
       colors: {
-        // Shared with the terminal renderer: near-monochrome on charcoal with a
-        // single soft champagne accent. No rainbows.
-        ink: "#ecedf0", // primary text
-        soft: "#a2a7b0", // secondary text
-        muted: "#6a707a", // labels / tertiary
-        faint: "#454a53", // dim hints
-        line: "#2a2e36", // borders / dividers
+        canvas: token('canvas'), // page ground — warm ivory
+        sunken: token('sunken'), // sidebar, wells
+        surface: token('surface'), // cards
+        ink: token('ink'), // primary text
+        soft: token('soft'), // secondary text
+        muted: token('muted'), // labels, metadata
+        faint: token('faint'), // placeholders, disabled
+        line: token('line'), // hairline borders
+        'line-strong': token('line-strong'),
         accent: {
-          DEFAULT: "#c9b68c", // the single accent — soft champagne
-          hi: "#e6d9b0", // light gold (sheen highlight)
-          lo: "#a68f63", // deep gold (sheen low)
+          DEFAULT: token('accent'), // clay — the only accent
+          hover: token('accent-hover'),
+          ink: token('accent-ink'), // text on accent
         },
-        rail: "#5a4f38", // dim gold thread
-        ok: "#8fb08a", // muted sage (success)
-        warn: "#cbae74", // muted amber (warning)
-        err: "#c58a8a", // muted rose (error)
-        surface: {
-          700: "#1c2333",
-          800: "#141a28",
-          850: "#0f1420",
-          900: "#0a0e1a",
-          950: "#070a12",
-        },
+        ok: token('ok'),
+        warn: token('warn'),
+        err: token('err'),
       },
       fontFamily: {
-        // The dashboard leans mono like the terminal; Inter carries prose only.
-        sans: ["Inter", "system-ui", "sans-serif"],
-        mono: ["JetBrains Mono", "Fira Code", "monospace"],
+        serif: ['Newsreader', 'Iowan Old Style', 'Georgia', 'serif'],
+        sans: ['"Instrument Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+      },
+      fontSize: {
+        '2xs': ['0.6875rem', { lineHeight: '1rem' }],
       },
       boxShadow: {
-        glow: "0 0 24px -6px rgba(201, 182, 140, 0.30)",
-        card: "0 12px 40px -20px rgba(0, 0, 0, 0.7)",
-      },
-      backgroundImage: {
-        // Warm gold foil — a narrow champagne sheen, not a rainbow.
-        "gold-foil": "linear-gradient(120deg, #e6d9b0 0%, #c9b68c 50%, #a68f63 100%)",
-        "gold-radial": "radial-gradient(circle at 50% 0%, rgba(201,182,140,0.10), transparent 62%)",
+        // Paper, not glass: a hairline lift and a long soft falloff.
+        card: '0 1px 2px rgb(var(--shadow) / 0.04), 0 1px 1px rgb(var(--shadow) / 0.02)',
+        raised: '0 1px 2px rgb(var(--shadow) / 0.05), 0 8px 24px -8px rgb(var(--shadow) / 0.10)',
+        composer: '0 1px 2px rgb(var(--shadow) / 0.05), 0 12px 40px -12px rgb(var(--shadow) / 0.14)',
       },
       keyframes: {
-        "fade-up": {
-          "0%": { opacity: "0", transform: "translateY(12px)" },
-          "100%": { opacity: "1", transform: "translateY(0)" },
+        'fade-in': {
+          '0%': { opacity: '0', transform: 'translateY(4px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
         },
-        "glow-pulse": {
-          "0%, 100%": { boxShadow: "0 0 0 0 rgba(201,182,140,0.45)" },
-          "50%": { boxShadow: "0 0 0 9px rgba(201,182,140,0)" },
-        },
-        sheen: {
-          "0%": { backgroundPosition: "0% 50%" },
-          "50%": { backgroundPosition: "100% 50%" },
-          "100%": { backgroundPosition: "0% 50%" },
-        },
-        shimmer: {
-          "0%": { transform: "translateX(-120%)" },
-          "100%": { transform: "translateX(220%)" },
+        breathe: {
+          '0%, 100%': { opacity: '1' },
+          '50%': { opacity: '0.35' },
         },
       },
       animation: {
-        "fade-up": "fade-up 0.5s ease-out both",
-        "glow-pulse": "glow-pulse 2s ease-in-out infinite",
-        sheen: "sheen 7s ease infinite",
-        shimmer: "shimmer 2s ease-in-out infinite",
+        'fade-in': 'fade-in 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both',
+        breathe: 'breathe 1.8s ease-in-out infinite',
       },
     },
   },

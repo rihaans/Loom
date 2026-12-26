@@ -92,6 +92,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and filterable history with measured spend, an API health indicator, error
   boundaries and a 404 page, keyboard-accessible tabs, mobile layouts, and
   route-level code splitting (the initial bundle halved to ~70 KB gzip).
+- **A new look for the dashboard.** Warm paper instead of dark glass: an
+  ivory ground, one clay accent, an editorial serif (Newsreader) for headings
+  and Instrument Sans for the interface. A sidebar holds recent builds, the
+  home page leads with a single composer, the pipeline reads top to bottom, and
+  artifacts render as documents. Dark mode follows the system setting.
 - API: `POST /api/runs/{id}/cancel`, `GET /api/runs/{id}/download`, a `review`
   artifact, and run status that carries tokens, cost and `cost_status`, test
   verification, per-agent progress, and which artifacts exist. WebSocket
