@@ -8,6 +8,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Builds started from the dashboard, the TUI, and `loom plan` no longer
+  crash on their first step.** `create_memory_checkpointer()` returned a
+  sync-only `SqliteSaver`, and all three drive the graph with `astream_events`.
+  It now returns a `MemorySaver`, which serves both.
+- **A crashed build is no longer reported as completed.** The stream observer
+  turned a graph exception into an event and returned the *input* state, so
+  the build read as a clean, empty success. It now carries the error, and the
+  dashboard keeps the artifacts and costs produced before the crash, instead
+  of resetting to $0 spent.
+- **Live progress works.** The event parser never emitted node start/end or
+  chat-model events (an unreachable branch, and `on_llm_*` where chat models
+  emit `on_chat_model_*`), so the dashboard's progress, active agent and
+  activity log never moved. The TUI's pipeline view had the same blind spot.
+- **The dashboard's cost meter showed 0 tokens / $0.0000 for every build.** It
+  read fields the API never returned.
+- **Dashboard deep links no longer 404** when served by `loom ui`, and history
+  runs from an earlier server process open instead of spinning forever.
+
 - **Unverified test runs are no longer reported as passing.** When no sandbox
   is available, nothing is executed — the QA agent now marks its report
   `is_stub`, `all_passed` returns False, no coverage figure is invented, and
@@ -68,12 +86,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Durable dashboard run history in `~/.loom/runs.db`; the build list now survives
   a server restart.
 - `CONTRIBUTING.md` and this changelog.
+- **A production dashboard.** Live pipeline with per-agent state, streaming
+  model output, rendered artifact viewers (PRD, architecture, code browser,
+  review, tests, DevOps), project `.zip` download, stopping a build, searchable
+  and filterable history with measured spend, an API health indicator, error
+  boundaries and a 404 page, keyboard-accessible tabs, mobile layouts, and
+  route-level code splitting (the initial bundle halved to ~70 KB gzip).
+- API: `POST /api/runs/{id}/cancel`, `GET /api/runs/{id}/download`, a `review`
+  artifact, and run status that carries tokens, cost and `cost_status`, test
+  verification, per-agent progress, and which artifacts exist. WebSocket
+  clients that connect mid-build get the event backlog.
+- Dashboard CI: ESLint (zero warnings), type-checking, and Vitest.
 
 ### Changed
 
 - Default Anthropic model is now `claude-sonnet-5` (was `claude-sonnet-4-5`).
 - PyPI distribution name is `loom-build`; the installed command remains `loom`.
 - Documented minimum Python is 3.11, matching what `pyproject.toml` has always required.
+- Dashboard: dropped `axios` and `zustand`; upgraded `react-router-dom` to v7
+  (v6 carries an open-redirect advisory).
+- Runs left `running` by a server that died are reported as `interrupted`.
 
 ## [0.1.0] - 2026-07-24
 

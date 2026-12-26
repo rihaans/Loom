@@ -29,7 +29,7 @@ loom sandbox build   # one-time, ~2 min
 
 ## Before you open a PR
 
-CI runs these three; run them locally first:
+CI runs these; run them locally first:
 
 ```bash
 ruff check .
@@ -40,6 +40,19 @@ pytest
 
 All four must be clean. `pytest` alone should take well under a minute — the
 suite uses mocked LLMs and makes no network calls.
+
+If you touched the dashboard (`frontend/`), also run:
+
+```bash
+cd frontend
+npm run lint        # zero warnings allowed
+npm run typecheck
+npm test            # vitest: formatting, honesty rules, stream reducer
+npm run build
+```
+
+The dashboard follows the same honesty rule as the CLI: an unpriced model reads
+"unpriced", never `$0.00`, and a stubbed test report reads "not run".
 
 ## What a good change looks like
 
