@@ -69,6 +69,47 @@ NODE_TO_AGENT: dict[str, AgentRole] = {
 }
 
 
+def _enclosing_node(event: dict[str, Any]) -> str | None:
+    """Return the graph node an event happened inside, if any."""
+    node = (event.get("metadata") or {}).get("langgraph_node")
+    if not node or node.startswith("__"):
+        return None
+    return str(node)
+
+
+def _node_name(event: dict[str, Any]) -> str | None:
+    """Return the node name if `event` is a graph node's own chain event."""
+    node = _enclosing_node(event)
+    if node is None or event.get("name") != node:
+        return None
+    tags = event.get("tags") or []
+    if not any(str(t).startswith("graph:step:") for t in tags):
+        return None
+    return node
+
+
+def _chunk_text(chunk: Any) -> str:
+    """Extract streamed text from a message chunk (object or dict).
+
+    Providers differ: OpenAI-style chunks carry a string, Anthropic-style
+    chunks carry a list of content blocks.
+    """
+    if chunk is None:
+        return ""
+    content = chunk.get("content", "") if isinstance(chunk, dict) else getattr(chunk, "content", "")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and block.get("type") == "text":
+                parts.append(str(block.get("text", "")))
+        return "".join(parts)
+    return ""
+
+
 def _parse_langgraph_event(event: dict[str, Any]) -> StreamEvent | None:
     """Parse a LangGraph event into a StreamEvent.
 
@@ -79,90 +120,89 @@ def _parse_langgraph_event(event: dict[str, Any]) -> StreamEvent | None:
         StreamEvent or None if event should be skipped.
     """
     event_type = event.get("event", "")
+    name = event.get("name", "")
     timestamp = now_utc()
 
-    # Graph start/end
-    if event_type == "on_chain_start":
-        name = event.get("name", "")
-        if name == "LangGraph":
+    # Graph start/end: the outermost runnable LangGraph emits.
+    if name == "LangGraph" and event_type == "on_chain_start":
+        return StreamEvent(
+            type=StreamEventType.GRAPH_START,
+            timestamp=timestamp,
+            data={"run_id": event.get("run_id")},
+        )
+    if name == "LangGraph" and event_type == "on_chain_end":
+        return StreamEvent(
+            type=StreamEventType.GRAPH_END,
+            timestamp=timestamp,
+            data=event.get("data", {}),
+        )
+
+    # Node events. LangGraph runs each node as a chain named after the node,
+    # tagged `graph:step:N` and carrying `metadata.langgraph_node`. Runnables
+    # *inside* a node share the metadata but not the name, so matching both
+    # picks out exactly one start/end pair per node execution.
+    if event_type in ("on_chain_start", "on_chain_end"):
+        node_name = _node_name(event)
+        if node_name is None:
+            return None
+        if event_type == "on_chain_start":
             return StreamEvent(
-                type=StreamEventType.GRAPH_START,
+                type=StreamEventType.NODE_START,
                 timestamp=timestamp,
-                data={"run_id": event.get("run_id")},
+                node=node_name,
+                agent=NODE_TO_AGENT.get(node_name),
             )
+        return StreamEvent(
+            type=StreamEventType.NODE_END,
+            timestamp=timestamp,
+            node=node_name,
+            agent=NODE_TO_AGENT.get(node_name),
+            data=event.get("data", {}),
+        )
 
-    elif event_type == "on_chain_end":
-        name = event.get("name", "")
-        if name == "LangGraph":
-            return StreamEvent(
-                type=StreamEventType.GRAPH_END,
-                timestamp=timestamp,
-                data=event.get("data", {}),
-            )
-
-    # Node events
-    elif event_type == "on_chain_start" and "tags" in event:
-        tags = event.get("tags", [])
-        for tag in tags:
-            if tag.startswith("graph:node:"):
-                node_name = tag.split(":")[-1]
-                agent = NODE_TO_AGENT.get(node_name)
-                return StreamEvent(
-                    type=StreamEventType.NODE_START,
-                    timestamp=timestamp,
-                    node=node_name,
-                    agent=agent,
-                )
-
-    elif event_type == "on_chain_end" and "tags" in event:
-        tags = event.get("tags", [])
-        for tag in tags:
-            if tag.startswith("graph:node:"):
-                node_name = tag.split(":")[-1]
-                agent = NODE_TO_AGENT.get(node_name)
-                return StreamEvent(
-                    type=StreamEventType.NODE_END,
-                    timestamp=timestamp,
-                    node=node_name,
-                    agent=agent,
-                    data=event.get("data", {}),
-                )
-
-    # LLM events
-    elif event_type == "on_llm_start":
+    # LLM events. Chat models emit `on_chat_model_*`; plain LLMs `on_llm_*`.
+    node = _enclosing_node(event)
+    if event_type in ("on_chat_model_start", "on_llm_start"):
+        params = event.get("data", {}).get("invocation_params", {}) or {}
         return StreamEvent(
             type=StreamEventType.LLM_START,
             timestamp=timestamp,
-            data={
-                "model": event.get("data", {}).get("invocation_params", {}).get("model"),
-            },
+            node=node,
+            agent=NODE_TO_AGENT.get(node) if node else None,
+            data={"model": params.get("model") or params.get("model_name")},
         )
 
-    elif event_type == "on_llm_stream":
-        chunk = event.get("data", {}).get("chunk", {})
-        content = chunk.get("content", "")
-        if content:
+    if event_type in ("on_chat_model_stream", "on_llm_stream"):
+        text = _chunk_text(event.get("data", {}).get("chunk"))
+        if text:
             return StreamEvent(
                 type=StreamEventType.LLM_TOKEN,
                 timestamp=timestamp,
-                token=content,
+                node=node,
+                agent=NODE_TO_AGENT.get(node) if node else None,
+                token=text,
             )
+        return None
 
-    elif event_type == "on_llm_end":
-        output = event.get("data", {}).get("output", {})
+    if event_type in ("on_chat_model_end", "on_llm_end"):
+        output = event.get("data", {}).get("output")
+        usage = getattr(output, "usage_metadata", None)
+        if usage is None and isinstance(output, dict):
+            usage = output.get("usage_metadata")
         return StreamEvent(
             type=StreamEventType.LLM_END,
             timestamp=timestamp,
-            data={
-                "usage": output.get("usage_metadata", {}),
-            },
+            node=node,
+            agent=NODE_TO_AGENT.get(node) if node else None,
+            data={"usage": dict(usage or {})},
         )
 
     # Error events
-    elif event_type == "on_chain_error":
+    if event_type == "on_chain_error":
         return StreamEvent(
             type=StreamEventType.ERROR,
             timestamp=timestamp,
+            node=node,
             error=str(event.get("data", {}).get("error", "Unknown error")),
         )
 
@@ -198,6 +238,7 @@ async def stream_build_events(
             type=StreamEventType.ERROR,
             timestamp=now_utc(),
             error=str(e),
+            data={"fatal": True},
         )
 
 
@@ -288,6 +329,7 @@ class BuildObserver:
             Final state dict.
         """
         final_state = initial_state
+        fatal_error: str | None = None
 
         async for event in stream_build_events(graph, initial_state, config):
             self.handle(event)
@@ -295,5 +337,12 @@ class BuildObserver:
             # Capture final state from graph end
             if event.type == StreamEventType.GRAPH_END and event.data:
                 final_state = event.data.get("output", final_state)
+            elif event.type == StreamEventType.ERROR and (event.data or {}).get("fatal"):
+                fatal_error = event.error or "Build crashed"
+
+        # A crashed graph never reaches GRAPH_END, so `final_state` is still the
+        # input. Returning it bare would read as a clean, successful build.
+        if fatal_error and not final_state.get("error"):
+            final_state = {**final_state, "error": fatal_error}
 
         return final_state

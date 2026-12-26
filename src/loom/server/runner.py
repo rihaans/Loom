@@ -3,8 +3,11 @@
 import asyncio
 import logging
 import uuid
+from collections import deque
 from datetime import datetime
 from typing import Any
+
+from langgraph.types import Command
 
 from loom._time import now_utc
 from loom.config import LoomConfig, load_config
@@ -14,11 +17,66 @@ from loom.graph.checkpoint import (
     generate_thread_id,
     get_checkpoint_config,
 )
-from loom.observability import BuildObserver, StreamEventType
+from loom.llm.cost import pricing_status
+from loom.observability import BuildObserver, StreamEvent, StreamEventType
 from loom.server.history import RunRecord, get_history
 from loom.state.enums import Phase
 
 logger = logging.getLogger(__name__)
+
+# The agents the dashboard shows, in pipeline order. Progress is the share of
+# these that have finished (or were skipped), so it only ever moves forward.
+PIPELINE: tuple[str, ...] = (
+    "product_manager",
+    "architect",
+    "frontend_dev",
+    "backend_dev",
+    "code_reviewer",
+    "qa_engineer",
+    "devops_engineer",
+)
+
+# Artifact name exposed over the API -> key in the graph state.
+ARTIFACT_KEYS: dict[str, str] = {
+    "prd": "prd",
+    "architecture": "architecture",
+    "code": "code_files",
+    "review": "review_report",
+    "tests": "test_report",
+    "devops": "devops_files",
+}
+
+# State keys whose reducers append or merge rather than replace.
+_APPEND_KEYS = frozenset({"costs", "events"})
+_MERGE_KEYS = frozenset({"code_files"})
+
+# Non-token events kept for clients that connect mid-run.
+_BACKLOG_SIZE = 500
+
+ACTIVE_STATUSES = frozenset({"pending", "running"})
+
+# How long a cancel request waits for the build to wind down.
+_CANCEL_WAIT_SECONDS = 5.0
+
+
+def merge_node_update(state: dict[str, Any], output: Any) -> None:
+    """Fold one node's state update into `state`, mirroring the graph reducers.
+
+    Nodes return either a plain dict or a LangGraph `Command` whose `update`
+    is the dict. Anything else carries no state and is ignored.
+    """
+    update = output.update if isinstance(output, Command) else output
+    if not isinstance(update, dict):
+        return
+    for key, value in update.items():
+        if key in _APPEND_KEYS:
+            if value:
+                state[key] = [*state.get(key, []), *value]
+        elif key in _MERGE_KEYS:
+            if value:
+                state[key] = {**state.get(key, {}), **value}
+        else:
+            state[key] = value
 
 
 class BuildRun:
@@ -37,34 +95,171 @@ class BuildRun:
         self.config = config
         self.interactive = interactive
 
+        llm = config.llm_default
+        self.model = f"{llm.provider}:{llm.model}"
+        self.cost_status = pricing_status(llm.provider, llm.model)
+
         self.status = "pending"
         self.started_at = now_utc()
         self.completed_at: datetime | None = None
         self.current_agent: str | None = None
-        self.progress = 0
+        self.completed_agents: list[str] = []
+        self.skipped_agents: list[str] = []
+        self.failed_agent: str | None = None
         self.error: str | None = None
+        self._started_agents: set[str] = set()
+        self._last_error_node: str | None = None
+        self._graph_ended = False
 
         self.state: dict[str, Any] = {}
-        self.observers: list[asyncio.Queue] = []
+        self.observers: list[asyncio.Queue[dict[str, Any]]] = []
+        self.backlog: deque[dict[str, Any]] = deque(maxlen=_BACKLOG_SIZE)
 
-    def add_observer(self) -> asyncio.Queue:
+    # -- derived figures ---------------------------------------------------
+
+    @property
+    def is_active(self) -> bool:
+        return self.status in ACTIVE_STATUSES
+
+    @property
+    def progress(self) -> int:
+        if self.status == "completed":
+            return 100
+        settled = {*self.completed_agents, *self.skipped_agents} & set(PIPELINE)
+        pct = int(len(settled) / len(PIPELINE) * 100)
+        # Never claim 100% for a build that has not finished.
+        return min(pct, 99)
+
+    @property
+    def total_tokens(self) -> int:
+        return sum(c.input_tokens + c.output_tokens for c in self.state.get("costs", []))
+
+    @property
+    def total_cost_usd(self) -> float:
+        return float(sum(c.cost_usd for c in self.state.get("costs", [])))
+
+    @property
+    def duration_seconds(self) -> float | None:
+        end = self.completed_at or (now_utc() if self.is_active else None)
+        return (end - self.started_at).total_seconds() if end else None
+
+    @property
+    def tests_verified(self) -> bool | None:
+        """True/False once a test report exists; None before QA has run."""
+        report = self.state.get("test_report")
+        if report is None:
+            return None
+        return not getattr(report, "is_stub", False)
+
+    @property
+    def available_artifacts(self) -> list[str]:
+        return [name for name, key in ARTIFACT_KEYS.items() if self.state.get(key)]
+
+    def snapshot(self) -> dict[str, Any]:
+        """The live figures every status message and status request carries."""
+        return {
+            "status": self.status,
+            "progress": self.progress,
+            "current_agent": self.current_agent,
+            "completed_agents": list(self.completed_agents),
+            "skipped_agents": list(self.skipped_agents),
+            "failed_agent": self.failed_agent,
+            "total_tokens": self.total_tokens,
+            "total_cost_usd": self.total_cost_usd,
+            "cost_status": self.cost_status,
+            "tests_verified": self.tests_verified,
+            "available_artifacts": self.available_artifacts,
+            "error": self.error,
+        }
+
+    @property
+    def graph_ended(self) -> bool:
+        return self._graph_ended
+
+    def blame(self) -> str | None:
+        """The agent a failed build most plausibly failed in."""
+        return self.current_agent or self._last_error_node
+
+    # -- observers ---------------------------------------------------------
+
+    def add_observer(self) -> asyncio.Queue[dict[str, Any]]:
         """Add an observer queue for this run."""
-        queue: asyncio.Queue = asyncio.Queue()
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         self.observers.append(queue)
         return queue
 
-    def remove_observer(self, queue: asyncio.Queue) -> None:
+    def remove_observer(self, queue: asyncio.Queue[dict[str, Any]]) -> None:
         """Remove an observer queue."""
         if queue in self.observers:
             self.observers.remove(queue)
 
-    async def notify(self, message: dict[str, Any]) -> None:
-        """Notify all observers."""
+    def notify(self, message: dict[str, Any]) -> None:
+        """Deliver `message` to every observer, in order, without awaiting.
+
+        Synchronous on purpose: scheduling one task per event (as this used to)
+        lets the event loop reorder them, so a node's end could arrive before
+        its start.
+        """
+        if message.get("type") == "event" and message["data"].get("event_type") != "llm_token":
+            self.backlog.append(message)
         for queue in self.observers:
-            try:
-                await queue.put(message)
-            except Exception as e:
-                logger.warning(f"Failed to notify observer: {e}")
+            queue.put_nowait(message)
+
+    def broadcast_status(self) -> None:
+        self.notify({"type": "status", "data": self.snapshot(), "timestamp": now_utc().isoformat()})
+
+    # -- event handling ----------------------------------------------------
+
+    def handle_event(self, event: StreamEvent) -> None:
+        """Update run state from one stream event and forward it to observers."""
+        node = event.node
+        status_changed = False
+
+        if event.type == StreamEventType.NODE_START and node:
+            self._started_agents.add(node)
+            if node in PIPELINE:
+                self.current_agent = node
+                status_changed = True
+
+        elif event.type == StreamEventType.NODE_END and node:
+            merge_node_update(self.state, (event.data or {}).get("output"))
+            if node in PIPELINE and node not in self.completed_agents:
+                self.completed_agents.append(node)
+            # Frontend and backend run in parallel and merge at dev_merge; a
+            # backend-only project never starts the frontend dev.
+            if node == "dev_merge" and "frontend_dev" not in self._started_agents:
+                if "frontend_dev" not in self.skipped_agents:
+                    self.skipped_agents.append("frontend_dev")
+            if self.current_agent == node:
+                self.current_agent = None
+            status_changed = True
+
+        elif event.type == StreamEventType.GRAPH_END:
+            self._graph_ended = True
+
+        elif event.type == StreamEventType.ERROR and node in PIPELINE:
+            # Remembered, not yet blamed: errors inside a node are often
+            # retried successfully. Only a failed build names a failed agent.
+            self._last_error_node = node
+
+        self.notify(
+            {
+                "type": "event",
+                "data": {
+                    "event_type": event.type.value,
+                    "node": node,
+                    "agent": event.agent.value if event.agent else None,
+                    "token": event.token,
+                    "error": event.error,
+                    "model": (event.data or {}).get("model")
+                    if event.type == StreamEventType.LLM_START
+                    else None,
+                },
+                "timestamp": event.timestamp.isoformat(),
+            }
+        )
+        if status_changed:
+            self.broadcast_status()
 
 
 class BuildRunner:
@@ -72,7 +267,7 @@ class BuildRunner:
 
     def __init__(self) -> None:
         self.runs: dict[str, BuildRun] = {}
-        self._tasks: dict[str, asyncio.Task] = {}
+        self._tasks: dict[str, asyncio.Task[None]] = {}
 
     def create_run(
         self,
@@ -104,9 +299,6 @@ class BuildRunner:
         Best-effort: history is a convenience for the dashboard, so a failure
         here must never take down a build.
         """
-        costs = run.state.get("costs", []) if isinstance(run.state, dict) else []
-        report = run.state.get("test_report") if isinstance(run.state, dict) else None
-        duration = (run.completed_at - run.started_at).total_seconds() if run.completed_at else None
         try:
             get_history().save(
                 RunRecord(
@@ -116,13 +308,19 @@ class BuildRunner:
                     status=run.status,
                     started_at=run.started_at.isoformat(),
                     completed_at=run.completed_at.isoformat() if run.completed_at else None,
-                    duration_seconds=duration,
-                    total_tokens=sum(c.input_tokens + c.output_tokens for c in costs),
-                    total_cost_usd=sum(c.cost_usd for c in costs),
-                    tests_verified=bool(
-                        report is not None and not getattr(report, "is_stub", False)
-                    ),
+                    duration_seconds=run.duration_seconds if run.completed_at else None,
+                    total_tokens=run.total_tokens,
+                    total_cost_usd=run.total_cost_usd,
+                    tests_verified=bool(run.tests_verified),
                     error=run.error,
+                    extra={
+                        "model": run.model,
+                        "cost_status": run.cost_status,
+                        "completed_agents": run.completed_agents,
+                        "skipped_agents": run.skipped_agents,
+                        "failed_agent": run.failed_agent,
+                        "tests_run": run.tests_verified is not None,
+                    },
                 )
             )
         except Exception as e:  # pragma: no cover - defensive
@@ -132,56 +330,29 @@ class BuildRunner:
         """Start a build run in the background."""
         task = asyncio.create_task(self._execute_run(run))
         self._tasks[run.run_id] = task
+        task.add_done_callback(lambda _t: self._tasks.pop(run.run_id, None))
+
+    async def cancel_run(self, run_id: str) -> bool:
+        """Cancel a running build and wait for it to record that.
+
+        Returns False if the run has no running task.
+        """
+        task = self._tasks.get(run_id)
+        if task is None or task.done():
+            return False
+        task.cancel()
+        await asyncio.wait({task}, timeout=_CANCEL_WAIT_SECONDS)
+        return True
 
     async def _execute_run(self, run: BuildRun) -> None:
         """Execute a build run."""
         run.status = "running"
+        run.broadcast_status()
         observer = BuildObserver()
-
-        # Progress tracking
-        agent_order = [
-            "product_manager",
-            "architect",
-            "frontend_dev",
-            "backend_dev",
-            "dev_merge",
-            "qa_engineer",
-            "devops_engineer",
-        ]
-
-        def update_progress(event: Any) -> None:
-            if event.node in agent_order:
-                idx = agent_order.index(event.node)
-                run.progress = int((idx + 1) / len(agent_order) * 100)
-                run.current_agent = event.node
-
-        observer.on(StreamEventType.NODE_START, update_progress)
-
-        # Forward events to observers
-        async def forward_event(event: Any) -> None:
-            await run.notify(
-                {
-                    "type": "event",
-                    "data": {
-                        "event_type": event.type.value,
-                        "node": event.node,
-                        "agent": event.agent.value if event.agent else None,
-                        "token": event.token,
-                        "error": event.error,
-                    },
-                    "timestamp": event.timestamp.isoformat(),
-                }
-            )
-
         for event_type in StreamEventType:
-            # Fire-and-forget async forwarding; the callback's return is ignored.
-            observer.on(
-                event_type,
-                lambda e: asyncio.create_task(forward_event(e)),  # type: ignore[arg-type]
-            )
+            observer.on(event_type, run.handle_event)
 
-        # Create initial state
-        initial_state = {
+        initial_state: dict[str, Any] = {
             "description": run.description,
             "phase": Phase.INIT,
             "interactive": run.interactive,
@@ -193,36 +364,46 @@ class BuildRunner:
         }
 
         try:
-            # Compile and run graph
             checkpointer = create_memory_checkpointer()
             graph = compile_graph(run.config, checkpointer=checkpointer)
             run_config = get_checkpoint_config(run.thread_id)
 
             final_state = await observer.observe(graph, initial_state, run_config)
 
-            run.state = final_state
-            run.status = "completed" if not final_state.get("error") else "failed"
+            if run.graph_ended:
+                # The graph's own final state is authoritative; the live merge
+                # was only ever a preview of it.
+                run.state = dict(final_state)
+            # Otherwise the graph crashed and `final_state` is just the input
+            # plus the error. Keep what the agents had already produced - the
+            # PRD, the code, and above all the costs actually incurred.
             run.error = final_state.get("error")
-            run.progress = 100
+            if run.error:
+                run.state["error"] = run.error
+            run.status = "failed" if run.error else "completed"
+            if run.error:
+                run.failed_agent = run.blame()
+
+        except asyncio.CancelledError:
+            run.status = "cancelled"
+            run.error = "Cancelled from the dashboard"
+            raise
 
         except Exception as e:
             logger.exception(f"Build run failed: {e}")
             run.status = "failed"
             run.error = str(e)
+            run.failed_agent = run.blame()
 
         finally:
             run.completed_at = now_utc()
             run.current_agent = None
             self._persist(run)
-
-            # Notify completion
-            await run.notify(
+            run.broadcast_status()
+            run.notify(
                 {
                     "type": "complete",
-                    "data": {
-                        "status": run.status,
-                        "error": run.error,
-                    },
+                    "data": {"status": run.status, "error": run.error},
                     "timestamp": now_utc().isoformat(),
                 }
             )
