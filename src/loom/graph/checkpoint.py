@@ -83,25 +83,19 @@ def create_checkpointer(db_path: Path | str | None = None) -> SqliteSaver:
     return checkpointer
 
 
-def create_memory_checkpointer() -> SqliteSaver:
-    """Create an in-memory checkpointer for testing.
+def create_memory_checkpointer() -> MemorySaver:
+    """Create an ephemeral, in-process checkpointer.
 
-    Uses SQLite's :memory: database for ephemeral checkpoints
-    that don't persist between runs.
+    Returns a MemorySaver, which serves both sync and async graph execution.
+    It used to return a SqliteSaver on ":memory:", which is sync-only: every
+    caller that streams with `astream_events` (the dashboard, the TUI,
+    `loom plan`) crashed on the first step with NotImplementedError.
 
     Returns:
-        SqliteSaver using in-memory database
+        MemorySaver holding checkpoints for the life of the process
     """
-    logger.debug("Creating in-memory checkpointer")
-
-    # Create an in-memory sqlite3 connection
-    conn = sqlite3.connect(":memory:", check_same_thread=False)
-    _connections.append(conn)  # Keep reference to prevent GC
-
-    # Create and setup the checkpointer
-    checkpointer = SqliteSaver(conn)
-    checkpointer.setup()
-    return checkpointer
+    logger.debug("Creating in-memory checkpointer (MemorySaver)")
+    return MemorySaver()
 
 
 @asynccontextmanager
