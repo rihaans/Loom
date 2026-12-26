@@ -1,66 +1,88 @@
-import { WebSocketMessage } from '../api/ws'
-import { ArrowRight, AlertCircle, CheckCircle, Play, Zap } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { AlertCircle, CheckCircle2, Flag, Play, Sparkles, type LucideIcon } from 'lucide-react'
+import type { LoggedEvent } from '../api/stream'
+import { PIPELINE, agentLabel } from '../lib/agents'
+import { cx } from '../lib/cx'
 
-interface EventLogProps {
-  messages: WebSocketMessage[]
+interface Row {
+  icon: LucideIcon
+  color: string
+  label: string
 }
 
-export default function EventLog({ messages }: EventLogProps) {
-  // Filter to only show relevant events
-  const events = messages.filter(
-    (m) => m.type === 'event' && m.data?.event_type !== 'llm_token'
-  )
+const AGENT_NODES = new Set<string>(PIPELINE)
 
-  if (events.length === 0) {
+/** Turn a stream event into a log row; internal plumbing returns null. */
+function describe(e: LoggedEvent): Row | null {
+  const who = agentLabel(e.node)
+  switch (e.event_type) {
+    case 'graph_start':
+      return { icon: Flag, color: 'text-accent', label: 'Build started' }
+    case 'graph_end':
+      return { icon: Flag, color: 'text-ok', label: 'Pipeline finished' }
+    // Supervisor, memory and merge nodes are plumbing, not people.
+    case 'node_start':
+      if (!e.node || !AGENT_NODES.has(e.node)) return null
+      return { icon: Play, color: 'text-accent', label: `${who} started` }
+    case 'node_end':
+      if (!e.node || !AGENT_NODES.has(e.node)) return null
+      return { icon: CheckCircle2, color: 'text-ok', label: `${who} finished` }
+    case 'llm_start':
+      return {
+        icon: Sparkles,
+        color: 'text-muted',
+        label: e.model ? `${e.node ? who : 'LLM'} → ${e.model}` : `${e.node ? who : 'Agent'} calling the model`,
+      }
+    case 'error':
+      return { icon: AlertCircle, color: 'text-err', label: e.error ?? 'Error' }
+    default:
+      return null
+  }
+}
+
+export default function EventLog({ events, waiting }: { events: LoggedEvent[]; waiting: boolean }) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const [stick, setStick] = useState(true)
+  const rows = events.flatMap((e, i) => {
+    const row = describe(e)
+    return row ? [{ ...row, key: `${e.timestamp}-${i}`, time: e.timestamp, error: e.event_type === 'error' }] : []
+  })
+
+  // Follow new events unless the user has scrolled up to read.
+  useEffect(() => {
+    const el = scroller.current
+    if (el && stick) el.scrollTop = el.scrollHeight
+  }, [rows.length, stick])
+
+  if (rows.length === 0) {
     return (
-      <div className="font-mono text-sm text-muted">
-        Waiting for events…
-      </div>
+      <p className="font-mono text-sm text-muted">
+        {waiting ? 'Waiting for the first agent…' : 'No activity was recorded for this run.'}
+      </p>
     )
   }
 
   return (
-    <div className="space-y-2 max-h-96 overflow-y-auto">
-      {events.map((event, i) => {
-        const time = new Date(event.timestamp).toLocaleTimeString()
-        const eventType = event.data?.event_type
-
-        let icon = <Zap className="w-3 h-3" />
-        let color = 'text-muted'
-        let label = eventType
-
-        if (eventType === 'node_start') {
-          icon = <Play className="w-3 h-3" />
-          color = 'text-accent'
-          label = `Started: ${event.data?.node || event.data?.agent}`
-        } else if (eventType === 'node_end') {
-          icon = <CheckCircle className="w-3 h-3" />
-          color = 'text-ok'
-          label = `Completed: ${event.data?.node || event.data?.agent}`
-        } else if (eventType === 'error') {
-          icon = <AlertCircle className="w-3 h-3" />
-          color = 'text-err'
-          label = `Error: ${event.data?.error?.slice(0, 50)}`
-        } else if (eventType === 'llm_start') {
-          icon = <ArrowRight className="w-3 h-3" />
-          color = 'text-warn'
-          label = 'LLM call started'
-        } else if (eventType === 'llm_end') {
-          icon = <CheckCircle className="w-3 h-3" />
-          color = 'text-warn'
-          label = 'LLM call completed'
-        }
-
-        return (
-          <div key={i} className="flex items-start gap-2 font-mono text-sm">
-            <span className="text-muted text-xs whitespace-nowrap">
-              {time}
-            </span>
-            <span className={color}>{icon}</span>
-            <span className="text-soft truncate">{label}</span>
-          </div>
-        )
-      })}
+    <div
+      ref={scroller}
+      onScroll={(e) => {
+        const el = e.currentTarget
+        setStick(el.scrollHeight - el.scrollTop - el.clientHeight < 24)
+      }}
+      className="max-h-[420px] space-y-1.5 overflow-y-auto pr-1"
+      role="log"
+      aria-live="polite"
+      aria-label="Build activity"
+    >
+      {rows.map(({ key, time, icon: Icon, color, label, error }) => (
+        <div key={key} className="flex items-start gap-2 font-mono text-xs">
+          <time className="shrink-0 tabular-nums text-faint" dateTime={time}>
+            {new Date(time).toLocaleTimeString(undefined, { hour12: false })}
+          </time>
+          <Icon className={cx('mt-0.5 h-3.5 w-3.5 shrink-0', color)} aria-hidden />
+          <span className={cx('min-w-0', error ? 'break-words text-err' : 'truncate text-soft')}>{label}</span>
+        </div>
+      ))}
     </div>
   )
 }

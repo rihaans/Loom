@@ -19,6 +19,18 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* One visible, on-brand focus ring for keyboard users; none for mouse clicks. */
+:focus-visible {
+  outline: 2px solid rgba(201, 182, 140, 0.7);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+::selection {
+  background: rgba(201, 182, 140, 0.28);
+  color: #ecedf0;
+}
+
 code,
 pre,
 .font-mono {
