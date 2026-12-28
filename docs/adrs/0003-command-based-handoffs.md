@@ -17,9 +17,9 @@ next hop at runtime* — and that hop can be a plain node (`qa_engineer`,
 The Code Reviewer node returns a LangGraph **`Command`** instead of a state dict:
 
 ```python
-return Command(goto="qa_engineer", update={...})                       # approve
-return Command(goto=[Send("backend_dev", payload)], update={...})       # revise
-return Command(goto="architect", update={...})                          # escalate
+return Command(goto="qa_engineer", update={...})  # approve
+return Command(goto=[Send("backend_dev", payload)], update={...})  # revise
+return Command(goto="architect", update={...})  # escalate
 ```
 
 `Command(goto=..., update=...)` is the modern LangGraph idiom (the same primitive

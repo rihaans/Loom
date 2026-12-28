@@ -25,6 +25,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   read fields the API never returned.
 - **Dashboard deep links no longer 404** when served by `loom ui`, and history
   runs from an earlier server process open instead of spinning forever.
+- **CI's sandbox job tests the sandbox.** It built the Docker image and then
+  selected no tests, so it failed with "no tests collected". It now runs a
+  passing and a failing project through the real sandbox and checks the
+  reported counts, and that the container has no network. Without Docker
+  these tests skip locally, but CI fails rather than skips.
 
 - **Unverified test runs are no longer reported as passing.** When no sandbox
   is available, nothing is executed — the QA agent now marks its report
