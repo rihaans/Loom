@@ -112,7 +112,8 @@ loom ui                   # launch the web dashboard
 
 ### The web dashboard
 
-`loom ui` serves a live view of a build:
+`loom ui` serves the dashboard at <http://127.0.0.1:8000> (`--port` to change
+it). Describe a project on the home page and it builds while you watch:
 
 - **Live pipeline.** The agent graph, including the Code Reviewer's `revise` /
   `escalate` edges, shows which agent is working, done, skipped (an API-only
@@ -121,17 +122,17 @@ loom ui                   # launch the web dashboard
 - **Artifacts as they land.** The PRD, architecture, code, review, test report
   and DevOps files each appear as soon as their agent finishes, rendered as
   documents and a file browser rather than raw JSON.
-- **Download.** `download .zip` packages the project exactly as `loom build`
+- **Download.** **Download .zip** packages the project exactly as `loom build`
   writes it, ADRs included. The dashboard does not write projects to disk, and
   artifacts live in server memory, so download before stopping the server.
 - **Stop.** Cancel a running build from its page.
 - **History.** Every build, with search, status filters and total measured
   spend. Builds from an earlier server process keep their figures; a build the
-  server died in the middle of is shown as `interrupted`, not `running`.
+  server died in the middle of is shown as **Interrupted**, not **Running**.
 
 Cost and tests are reported honestly: a model with no known price shows
-`unpriced` (not `$0.00`), a local model shows `free`, and a test report produced
-without a sandbox shows `not run`.
+**Unpriced** (not $0.00), a local model shows **Free**, and a test report produced
+without a sandbox shows **Not run**.
 
 Build pages are shareable and reload-safe (`/build/<id>?tab=code`). A page
 opened mid-build replays the activity so far.

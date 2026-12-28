@@ -59,6 +59,25 @@ loom build "..." --no-cache          # regenerate every stage
 loom cache status                    # what the cache is holding
 ```
 
+## Dashboard
+
+```bash
+loom ui                         # http://127.0.0.1:8000
+```
+
+The web dashboard runs a build and shows it live. You see the agent graph with
+the reviewer's `revise` and `escalate` loops, which agent is working, its
+streaming output, and each artifact as it lands: the PRD, architecture, code,
+review, test report and DevOps files. You can stop a build, download the
+project as a zip, and search past builds. An unpriced model shows **Unpriced**,
+never $0.00, and tests that never ran show **Not run**.
+
+<p align="center">
+  <img src="docs/screenshots/build.png" alt="A build in progress: the agent pipeline, live model output and activity log" width="760">
+</p>
+
+More in the [usage guide](docs/usage.md#the-web-dashboard).
+
 ## Documentation
 
 - [Usage](docs/usage.md) — every command, slash commands, configuration, output layout
