@@ -18,8 +18,10 @@ jobs:
         with:
           python-version: "3.11"
 
+      # Pinned so a new release can't turn CI red on unchanged code. Keep in
+      # step with the dev extras in pyproject.toml.
       - name: Install linting tools
-        run: pip install ruff mypy
+        run: pip install ruff==0.17.8 mypy==2.5.0
 
       - name: Run ruff check
         run: ruff check .
